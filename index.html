@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bol.com Product Tracker</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@1/css/pico.min.css" />
+  <style>
+    button[type="submit"] {
+      margin-bottom: 0;
+    }
+
+    form {
+      margin-bottom: 0;
+    }
+
+    .position-badge {
+      font-weight: 600;
+    }
+
+    .muted {
+      color: #666;
+      font-size: 0.9em;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+    }
+
+    .actions-desktop{
+      display: flex;
+      gap: 20px;
+    }
+
+    .actions-desktop button{
+      margin: 0;
+      padding: 0;
+    }
+
+    .check-button{
+      background-color: #0e9723;
+      border-color: #05f368;
+    }
+
+    .toggle-scheduler-button{
+      background-color: #0066cc;
+    }
+
+    .remove-button{
+      background-color: #9b0505;
+      border-color: #e60505;
+    }
+
+    @media (max-width: 768px) {
+      .container {
+        padding: 1rem;
+        max-width: 100%;
+      }
+
+      .actions-desktop {
+        display: none !important;
+      }
+
+      h1 {
+        font-size: 1.5rem;
+        margin-bottom: 1rem;
+      }
+
+      h3 {
+        font-size: 1.2rem;
+        margin-bottom: 0.5rem;
+      }
+
+      .grid {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+
+      .grid input {
+        width: 100%;
+        margin-bottom: 0.5rem;
+      }
+
+      .table-scroll {
+        overflow-x: visible;
+      }
+
+      table,
+      thead,
+      tbody,
+      th,
+      td,
+      tr {
+        display: block;
+      }
+
+      thead tr {
+        position: absolute;
+        top: -9999px;
+        left: -9999px;
+      }
+
+      tr {
+        border: 1px solid #ccc;
+        margin-bottom: 1rem;
+        padding: 1rem;
+        border-radius: 8px;
+        background: #f9f9f9;
+      }
+
+      td {
+        border: none;
+        position: relative;
+        padding: 0.5rem 0;
+        padding-left: 50%;
+        word-wrap: break-word;
+      }
+
+      td:before {
+        content: attr(data-label);
+        position: absolute;
+        left: 6px;
+        width: 45%;
+        padding-right: 10px;
+        white-space: nowrap;
+        font-weight: bold;
+        color: #333;
+      }
+
+      td:last-child {
+        padding-left: 0;
+      }
+
+      td:last-child:before {
+        display: none;
+      }
+
+      .actions-mobile {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        margin-top: 1rem;
+      }
+
+      .actions-mobile form,
+      .actions-mobile a {
+        width: 100%;
+      }
+
+      .actions-mobile button,
+      .actions-mobile a {
+        width: 100%;
+        padding: 0.75rem;
+        text-align: center;
+        border-radius: 6px;
+      }
+
+      .product-link {
+        display: block;
+        margin-bottom: 0.5rem;
+        word-break: break-all;
+      }
+
+      .product-link a {
+        color: #0066cc;
+        text-decoration: none;
+      }
+
+      .product-link a:hover {
+        text-decoration: underline;
+      }
+
+      article {
+        margin-bottom: 1rem;
+        padding: 0.75rem;
+        border-radius: 6px;
+      }
+
+      button {
+        width: 100%;
+        padding: 0.75rem;
+        margin-bottom: 0.5rem;
+      }
+    }
+
+    @media (min-width: 769px) {
+      .actions-mobile {
+        display: none;
+      }
+
+      .actions-desktop {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .actions-desktop button {
+        min-width: 80px;
+        text-align: center;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .actions-desktop {
+        display: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <h1>Bol.com Product Tracker</h1>
+
+    <section>
+      <h3>Add Product</h3>
+      <form id="add-product-form">
+        <div class="grid">
+          <input type="text" name="keyword" placeholder="Search keyword" required />
+          <input type="url" name="product_url" placeholder="Bol.com product URL" required />
+          <input type="number" name="stop_after_days" placeholder="Stop after N days (optional)" min="1" />
+        </div>
+        <button type="submit">Add</button>
+      </form>
+    </section>
+
+    <section>
+      <h3>Tracked Products</h3>
+      <div class="table-scroll">
+        <table role="grid">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Keyword</th>
+              <th>Product</th>
+              <th>Created</th>
+              <th>Stop After</th>
+              <th>Daily Scheduler</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="products-table-body">
+            <tr>
+              <td colspan="7">Loading products...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:5000";
+
+    async function fetchProducts() {
+      try {
+        const res = await fetch(`${API_BASE}/api/products`);
+        const products = await res.json();
+
+        const tbody = document.getElementById("products-table-body");
+        tbody.innerHTML = "";
+
+        if (products.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="7">No active products yet.</td></tr>`;
+          return;
+        }
+
+        products.forEach(p => {
+          const row = document.createElement("tr");
+          row.innerHTML = `
+            <td data-label="ID">${p.id}</td>
+            <td data-label="Keyword">${p.keyword}</td>
+            <td data-label="Product" class="product-link">
+              <a href="${p.product_url}" target="_blank">${p.product_name || p.product_id}</a>
+            </td>
+            <td data-label="Created">${p.created_at}</td>
+            <td data-label="Stop After">${p.stop_after_days ?? '-'}</td>
+            <td data-label="Daily Scheduler">${p.daily_scheduler ? "ON" : "OFF"}</td>
+            <td class="actions-desktop">
+              <button class="check-button" onclick="checkProduct(${p.id})">Check</button>
+              <button class="toggle-scheduler-button" onclick="toggleScheduler(${p.id})">${p.daily_scheduler ? "Disable" : "Enable"} Daily</button>
+              <button class="remove-button" onclick="removeProduct(${p.id})">Remove</button>
+            </td>
+          `;
+          tbody.appendChild(row);
+        });
+      } catch (err) {
+        console.error("Failed to load products:", err);
+      }
+    }
+
+    document.getElementById("add-product-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const data = {
+        keyword: form.keyword.value,
+        product_url: form.product_url.value,
+        stop_after_days: form.stop_after_days.value || null,
+      };
+
+      try {
+        const res = await fetch(`${API_BASE}/api/products`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+
+        if (!res.ok) throw new Error("Failed to add product");
+        form.reset();
+        fetchProducts();
+      } catch (err) {
+        alert("Error: " + err.message);
+      }
+    });
+
+    async function checkProduct(id) {
+      await fetch(`${API_BASE}/api/check/${id}`, { method: "POST" });
+      fetchProducts();
+    }
+
+    async function toggleScheduler(id) {
+      await fetch(`${API_BASE}/api/toggle-scheduler/${id}`, { method: "POST" });
+      fetchProducts();
+    }
+
+    async function removeProduct(id) {
+      if (confirm("Remove this product?")) {
+        await fetch(`${API_BASE}/api/products/${id}`, { method: "DELETE" });
+        fetchProducts();
+      }
+    }
+
+    fetchProducts();
+  </script>
+</body>
+
+</html>
